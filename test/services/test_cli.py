@@ -1,4 +1,6 @@
 import sys
+import json
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -32,6 +34,23 @@ class TestCli(unittest.TestCase):
         self.assertTrue(all(m.provider == "local" for m in materials))
         self.assertEqual(params.video_terms, ["foo", "bar"])
 
+    def test_input_text_and_images_aliases_configure_local_image_video(self):
+        args = cli.parse_args(
+            [
+                "--input-text",
+                "这是一段直接用来生成视频的文案。",
+                "--input-images",
+                "cover.png,scene.jpg",
+            ]
+        )
+
+        params = cli.build_video_params(args)
+
+        self.assertEqual(params.video_script, "这是一段直接用来生成视频的文案。")
+        self.assertEqual(params.video_subject, "这是一段直接用来生成视频的文案。")
+        self.assertEqual(params.video_source, "local")
+        self.assertEqual([m.url for m in params.video_materials], ["cover.png", "scene.jpg"])
+
     def test_run_cli_dispatches_task_start(self):
         with patch.object(cli.tm, "start", return_value={"script": "ok"}) as start, patch.object(
             cli.utils, "get_uuid", return_value="task-123"
@@ -54,6 +73,36 @@ class TestCli(unittest.TestCase):
 
         self.assertEqual(code, 1)
         log_error.assert_called_once()
+
+    def test_run_cli_copies_final_video_to_fixed_output_dir(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source_video = Path(temp_dir) / "source.mp4"
+            output_dir = Path(temp_dir) / "fixed"
+            source_video.write_bytes(b"fake-video")
+
+            with patch.object(
+                cli.tm, "start", return_value={"videos": [str(source_video)]}
+            ), patch.object(cli.utils, "get_uuid", return_value="task-789"), patch(
+                "builtins.print"
+            ) as print_mock:
+                code = cli.run_cli(
+                    [
+                        "--video-subject",
+                        "copy test",
+                        "--stop-at",
+                        "script",
+                        "--output-dir",
+                        str(output_dir),
+                    ]
+                )
+
+            fixed_video = output_dir / "final-1.mp4"
+            self.assertEqual(code, 0)
+            self.assertTrue(fixed_video.exists())
+            self.assertEqual(fixed_video.read_bytes(), b"fake-video")
+            printed_payload = print_mock.call_args.args[0]
+            payload = json.loads(printed_payload)
+            self.assertEqual(payload["result"]["fixed_output_videos"], [str(fixed_video)])
 
     def test_subtitle_enabled_by_default(self):
         args = cli.parse_args(["--video-subject", "test"])

@@ -159,9 +159,9 @@ def _generate_response(prompt: str) -> str:
                 import g4f
             except ImportError as e:
                 raise ValueError(
-                    "g4f package is not installed by default. Install the optional "
-                    "dependency with `uv sync --extra g4f` only if you understand "
-                    "and accept the provider risks."
+                    "g4f package is not installed. Install project dependencies "
+                    "with `pip install -r requirements.txt` or sync the configured "
+                    "uv environment before using llm_provider='g4f'."
                 ) from e
 
             model_name = config.app.get("g4f_model_name", "")

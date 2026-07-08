@@ -1,13 +1,19 @@
 import argparse
 import json
+import os
 import re
+import shutil
+from pathlib import Path
 from typing import Sequence
 
 from loguru import logger
 
+from app.models import const
 from app.models.schema import MaterialInfo, VideoParams
 from app.services import task as tm
 from app.utils import utils
+
+DEFAULT_OUTPUT_DIR_NAME = "outputs"
 
 
 def _positive_int(value: str) -> int:
@@ -83,7 +89,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="MoneyPrinterTurbo command line video generation"
     )
-    parser.add_argument("--video-subject", required=True, help="video subject")
+    parser.add_argument("--video-subject", default="", help="video subject")
+    parser.add_argument(
+        "--input-text",
+        default="",
+        help="input copy/script text; alias for --video-script",
+    )
     parser.add_argument("--video-script", default="", help="custom script")
     parser.add_argument("--video-terms", default=None, help="comma-separated terms")
     parser.add_argument(
@@ -117,6 +128,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--video-materials",
         default="",
         help="comma-separated local material paths",
+    )
+    parser.add_argument(
+        "--input-images",
+        default="",
+        help="comma-separated local image paths; alias for --video-materials and sets --video-source local",
     )
     parser.add_argument(
         "--stop-at",
@@ -153,7 +169,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         action=argparse.BooleanOptionalAction,
         help="match generated/search materials to script order",
     )
-    parser.add_argument("--voice-name", default="", help="tts voice name")
+    parser.add_argument(
+        "--voice-name",
+        default="zh-CN-XiaoxiaoNeural-Female",
+        help="tts voice name",
+    )
     parser.add_argument(
         "--voice-volume",
         type=_non_negative_float,
@@ -238,8 +258,26 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         action=argparse.BooleanOptionalAction,
         help="enable rounded translucent subtitle background",
     )
+    parser.add_argument(
+        "--output-dir",
+        default="",
+        help="fixed directory for copied final videos (default: storage/outputs)",
+    )
     parser.add_argument("--task-id", default="", help="custom task id")
     args = parser.parse_args(argv)
+
+    if args.input_text and not args.video_script:
+        args.video_script = args.input_text
+    if args.input_text and not args.video_subject:
+        args.video_subject = args.input_text[:120]
+
+    if args.input_images:
+        if not args.video_materials:
+            args.video_materials = args.input_images
+        args.video_source = "local"
+
+    if not (args.video_subject or "").strip():
+        parser.error("--video-subject is required unless --input-text is provided")
 
     if args.video_source == "local" and not (args.video_materials or "").strip():
         parser.error("--video-materials is required when --video-source is local")
@@ -319,9 +357,93 @@ def build_video_params(args: argparse.Namespace) -> VideoParams:
     return VideoParams(**params_kwargs)
 
 
+def _stage_input_materials(params: VideoParams) -> None:
+    if params.video_source != "local" or not params.video_materials:
+        return
+
+    local_videos_dir = utils.storage_dir("local_videos", create=True)
+    cwd = Path.cwd()
+
+    for material in params.video_materials:
+        raw_path = (material.url or "").strip()
+        if not raw_path:
+            continue
+
+        source_path = Path(raw_path)
+        if not source_path.is_absolute():
+            source_path = cwd / source_path
+        source_path = source_path.resolve()
+
+        if not source_path.is_file():
+            continue
+
+        extension = utils.parse_extension(str(source_path)).lower()
+        if extension not in const.FILE_TYPE_IMAGES + const.FILE_TYPE_VIDEOS:
+            raise ValueError(f"unsupported local material file type: {source_path}")
+
+        try:
+            common_path = os.path.commonpath([local_videos_dir, str(source_path)])
+        except ValueError:
+            common_path = ""
+
+        if common_path == local_videos_dir:
+            material.url = str(source_path)
+            continue
+
+        target_name = source_path.name
+        target_path = Path(local_videos_dir) / target_name
+        if target_path.exists() and target_path.resolve() != source_path:
+            stem = source_path.stem
+            suffix = source_path.suffix
+            target_path = Path(local_videos_dir) / f"{stem}-{utils.get_uuid()[:8]}{suffix}"
+
+        shutil.copy2(source_path, target_path)
+        material.url = str(target_path)
+
+
+def _resolve_output_dir(output_dir: str) -> str:
+    requested_dir = (output_dir or "").strip()
+    if not requested_dir:
+        return utils.storage_dir(DEFAULT_OUTPUT_DIR_NAME, create=True)
+
+    path = Path(requested_dir)
+    if not path.is_absolute():
+        path = Path.cwd() / path
+    path.mkdir(parents=True, exist_ok=True)
+    return str(path.resolve())
+
+
+def _copy_final_videos_to_output_dir(result: dict, output_dir: str) -> list[str]:
+    videos = result.get("videos") if isinstance(result, dict) else None
+    if not videos:
+        return []
+
+    fixed_output_dir = _resolve_output_dir(output_dir)
+    copied_files = []
+    for index, video_path in enumerate(videos, start=1):
+        source_path = Path(video_path)
+        if not source_path.is_file():
+            logger.warning(f"final video not found, skip fixed output copy: {video_path}")
+            continue
+
+        target_path = Path(fixed_output_dir) / f"final-{index}.mp4"
+        shutil.copy2(source_path, target_path)
+        copied_files.append(str(target_path))
+
+    if copied_files:
+        result["fixed_output_videos"] = copied_files
+        logger.success(f"copied final video(s) to fixed output dir: {fixed_output_dir}")
+    return copied_files
+
+
 def run_cli(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     params = build_video_params(args)
+    try:
+        _stage_input_materials(params)
+    except Exception as exc:
+        logger.error(f"failed to prepare local materials: {exc}")
+        return 1
     task_id = args.task_id or utils.get_uuid()
     logger.info(f"start cli task: {task_id}, stop_at: {args.stop_at}")
     result = tm.start(task_id=task_id, params=params, stop_at=args.stop_at)
@@ -329,6 +451,7 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
         logger.error("video generation failed")
         return 1
 
+    _copy_final_videos_to_output_dir(result, args.output_dir)
     print(json.dumps({"task_id": task_id, "result": result}, ensure_ascii=False))
     return 0
 

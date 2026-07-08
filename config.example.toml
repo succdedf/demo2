@@ -157,7 +157,7 @@ oneapi_model_name = ""
 # for production. Prefer official APIs, OpenAI-compatible providers, LiteLLM,
 # Ollama, or local inference.
 # If you still need it, install the optional dependency with:
-#   uv sync --extra g4f
+#   pip install -r requirements.txt
 enable_g4f = false
 # Visit https://github.com/xtekky/gpt4free to get more details
 # Supported model list: https://github.com/xtekky/gpt4free/blob/main/g4f/models.py
