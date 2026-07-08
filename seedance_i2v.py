@@ -3,6 +3,7 @@ import base64
 import json
 import mimetypes
 import os
+import shutil
 import time
 from pathlib import Path
 
@@ -17,8 +18,8 @@ OUTPUT_DIR = Path("storage/seedance_outputs")
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Seedance image-to-video")
-    parser.add_argument("text", help="商品文案/视频提示词")
-    parser.add_argument("images", help="图片路径，多个用英文逗号分隔")
+    parser.add_argument("text", help="Video prompt or product copy")
+    parser.add_argument("images", help="Image paths separated by commas")
     parser.add_argument("--api-key", default=os.getenv("ARK_API_KEY", ""))
     parser.add_argument("--model", default=os.getenv("SEEDANCE_MODEL_ID", MODEL))
     parser.add_argument("--output-dir", default=str(OUTPUT_DIR))
@@ -51,22 +52,26 @@ def image_data_url(image_path: Path) -> str:
 def resolve_images(raw: str):
     result = []
     for item in raw.split(","):
-        image_path = Path(item.strip().strip('"'))
+        clean_item = item.strip().strip('"')
+        if not clean_item:
+            continue
+        image_path = Path(clean_item)
         if not image_path.is_absolute():
             image_path = Path.cwd() / image_path
         image_path = image_path.resolve()
         if not image_path.is_file():
-            raise FileNotFoundError(f"图片不存在: {image_path}")
+            raise FileNotFoundError(f"Image not found: {image_path}")
         result.append(image_path)
     if not result:
-        raise ValueError("至少需要一张图片")
+        raise ValueError("At least one image is required.")
     return result
 
 
 def create_task(api_key: str, model: str, text: str, image_path: Path) -> str:
     prompt = (
         f"{text.strip()}\n"
-        f"生成清晰稳定的商品图生视频，固定 {RESOLUTION}，固定 {DURATION} 秒。"
+        f"Generate a clear and stable product image-to-video clip. "
+        f"The output must be {RESOLUTION} and {DURATION} seconds."
     )
     payload = {
         "model": model,
@@ -87,7 +92,7 @@ def create_task(api_key: str, model: str, text: str, image_path: Path) -> str:
     data = response.json()
     task_id = data.get("id") or data.get("task_id")
     if not task_id:
-        raise RuntimeError(f"创建任务失败，未返回任务 ID: {data}")
+        raise RuntimeError(f"Task was created without an id: {data}")
     return task_id
 
 
@@ -120,13 +125,13 @@ def wait_video_url(api_key: str, task_id: str) -> str:
         if status in {"succeeded", "success", "completed", "done"}:
             video_url = find_video_url(data)
             if not video_url:
-                raise RuntimeError(f"任务成功但没有找到视频地址: {data}")
+                raise RuntimeError(f"Task succeeded but no video url was found: {data}")
             return video_url
         if status in {"failed", "fail", "cancelled", "canceled", "error"}:
-            raise RuntimeError(f"任务失败: {data}")
-        print(f"任务 {task_id} 状态: {status or 'running'}，继续等待...")
+            raise RuntimeError(f"Task failed: {data}")
+        print(f"Task {task_id} status: {status or 'running'}; waiting...")
         time.sleep(5)
-    raise TimeoutError(f"任务超时: {task_id}")
+    raise TimeoutError(f"Task timed out: {task_id}")
 
 
 def download_video(video_url: str, output_path: Path):
@@ -142,25 +147,25 @@ def download_video(video_url: str, output_path: Path):
 def main():
     args = parse_args()
     if not args.api_key:
-        raise SystemExit("请先设置 ARK_API_KEY")
+        raise SystemExit("Please set ARK_API_KEY before running this script.")
 
     output_dir = Path(args.output_dir).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
     videos = []
 
     for index, image_path in enumerate(resolve_images(args.images), start=1):
-        print(f"提交图片 {index}: {image_path}")
+        print(f"Submitting image {index}: {image_path}")
         task_id = create_task(args.api_key, args.model, args.text, image_path)
-        print(f"任务 ID: {task_id}")
+        print(f"Task ID: {task_id}")
         video_url = wait_video_url(args.api_key, task_id)
 
         output_path = output_dir / f"seedance-{index}.mp4"
         download_video(video_url, output_path)
         latest_path = output_dir / "final.mp4"
-        latest_path.write_bytes(output_path.read_bytes())
+        shutil.copyfile(output_path, latest_path)
         videos.append(str(output_path))
-        print(f"已保存: {output_path}")
-        print(f"固定输出: {latest_path}")
+        print(f"Saved: {output_path}")
+        print(f"Latest output: {latest_path}")
 
     print(json.dumps({"videos": videos, "latest": str(output_dir / "final.mp4")}, ensure_ascii=False))
 

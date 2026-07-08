@@ -2,7 +2,6 @@
 setlocal
 chcp 65001 >nul
 set "PYTHONUTF8=1"
-set "PYTHON_EXE=C:\Users\38092\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe"
 set "APP_DIR=%~dp0"
 
 if "%~1"=="" (
@@ -18,9 +17,16 @@ if "%~2"=="" (
 )
 
 cd /d "%APP_DIR%"
+python --version >nul 2>nul
+if errorlevel 1 (
+  echo Python is not installed or not added to PATH.
+  echo Please install Python 3.10+ and run: pip install -r requirements.txt
+  exit /b 1
+)
+
 if "%SEEDANCE_MODEL_ID%"=="" (
-  "%PYTHON_EXE%" seedance_i2v.py "%~1" "%~2"
+  python seedance_i2v.py "%~1" "%~2"
 ) else (
-  "%PYTHON_EXE%" seedance_i2v.py "%~1" "%~2" --model "%SEEDANCE_MODEL_ID%"
+  python seedance_i2v.py "%~1" "%~2" --model "%SEEDANCE_MODEL_ID%"
 )
 exit /b %ERRORLEVEL%
