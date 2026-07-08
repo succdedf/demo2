@@ -320,7 +320,7 @@
       }
 
       submitButton.disabled = true;
-      setStatus("正在生成视频，15 秒视频通常需要等待一会儿...");
+      setStatus(`正在使用 ${selectedFiles.length} 张图片生成 1 个视频，15 秒视频通常需要等待一会儿...`);
       videoPlayer.style.display = "none";
       links.style.display = "none";
       emptyState.style.display = "grid";
@@ -342,7 +342,7 @@
         emptyState.style.display = "none";
         links.innerHTML = `<a href="${videoUrl}" target="_blank" rel="noreferrer">打开生成视频</a>`;
         links.style.display = "block";
-        setStatus("生成完成。");
+        setStatus(`生成完成：已用 ${result.image_count || selectedFiles.length} 张图片生成 1 个视频。`);
       } catch (error) {
         setStatus(error.message || String(error), true);
       } finally {

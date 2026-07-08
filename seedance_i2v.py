@@ -71,18 +71,21 @@ def normalize_image_paths(image_paths):
     return result
 
 
-def create_task(api_key: str, model: str, text: str, image_path: Path) -> str:
+def create_task(api_key: str, model: str, text: str, image_paths: list[Path]) -> str:
     prompt = (
-        f"{text.strip()}\n"
-        f"Generate a clear and stable product image-to-video clip. "
+        "Generate one clear and stable product video based on the uploaded image or images. "
+        f'Add this product introduction into the video: "{text.strip()}". '
+        "Keep the product consistent with the image, make the product the main subject, "
+        "and use natural commercial video motion. "
         f"The output must be {RESOLUTION} and {DURATION} seconds."
     )
+    content = [{"type": "text", "text": prompt}]
+    for image_path in image_paths:
+        content.append({"type": "image_url", "image_url": {"url": image_data_url(image_path)}})
+
     payload = {
         "model": model,
-        "content": [
-            {"type": "text", "text": prompt},
-            {"type": "image_url", "image_url": {"url": image_data_url(image_path)}},
-        ],
+        "content": content,
         "resolution": RESOLUTION,
         "duration": DURATION,
     }
@@ -156,28 +159,29 @@ def generate_videos(text, image_paths, api_key=None, model=None, output_dir=OUTP
 
     output_dir = Path(output_dir).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
-    videos = []
+    image_paths = normalize_image_paths(image_paths)
 
-    for index, image_path in enumerate(normalize_image_paths(image_paths), start=1):
-        print(f"Submitting image {index}: {image_path}")
-        task_id = create_task(api_key, model, text, image_path)
-        print(f"Task ID: {task_id}")
-        video_url = wait_video_url(api_key, task_id)
+    for index, image_path in enumerate(image_paths, start=1):
+        print(f"Using image {index}: {image_path}")
 
-        output_path = output_dir / f"seedance-{index}.mp4"
-        download_video(video_url, output_path)
-        latest_path = output_dir / "final.mp4"
-        shutil.copyfile(output_path, latest_path)
-        videos.append(str(output_path))
-        print(f"Saved: {output_path}")
-        print(f"Latest output: {latest_path}")
+    task_id = create_task(api_key, model, text, image_paths)
+    print(f"Task ID: {task_id}")
+    video_url = wait_video_url(api_key, task_id)
+
+    output_path = output_dir / "seedance-1.mp4"
+    latest_path = output_dir / "final.mp4"
+    download_video(video_url, output_path)
+    shutil.copyfile(output_path, latest_path)
+    print(f"Saved: {output_path}")
+    print(f"Latest output: {latest_path}")
 
     return {
-        "videos": videos,
-        "latest": str(output_dir / "final.mp4"),
+        "videos": [str(output_path)],
+        "latest": str(latest_path),
         "resolution": RESOLUTION,
         "duration": DURATION,
         "model": model,
+        "image_count": len(image_paths),
     }
 
 

@@ -1,6 +1,6 @@
 # Seedance Image To Video
 
-This project turns one or more product images plus a text prompt into 480p, 15 second videos by using the Seedance 2.0 Mini API.
+This project turns one or more product images plus a text prompt into one 480p, 15 second video by using the Seedance 2.0 Mini API.
 
 ## Install
 
@@ -39,6 +39,8 @@ Use multiple images:
 ```bat
 seedance_video.bat "product copy goes here" "C:\Users\YourName\Desktop\1.jpg,C:\Users\YourName\Desktop\2.jpg"
 ```
+
+Multiple images are sent to one Seedance task and produce one final video.
 
 ## Frontend API
 
@@ -94,7 +96,8 @@ Response:
   "videos": ["absolute path to seedance-1.mp4"],
   "video_urls": ["/videos/seedance-1.mp4"],
   "resolution": "480p",
-  "duration": 15
+  "duration": 15,
+  "image_count": 2
 }
 ```
 

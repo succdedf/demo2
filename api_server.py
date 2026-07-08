@@ -78,4 +78,5 @@ def generate_video(
         "video_urls": [f"/videos/{Path(path).name}" for path in result["videos"]],
         "resolution": result["resolution"],
         "duration": result["duration"],
+        "image_count": result["image_count"],
     }
