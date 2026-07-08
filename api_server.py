@@ -4,11 +4,13 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from seedance_i2v import OUTPUT_DIR, generate_videos
 
 APP_DIR = Path(__file__).resolve().parent
+FRONTEND_DIR = APP_DIR / "frontend"
 UPLOAD_DIR = APP_DIR / "storage" / "uploads"
 VIDEO_DIR = APP_DIR / OUTPUT_DIR
 
@@ -24,6 +26,12 @@ app.add_middleware(
 
 VIDEO_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/videos", StaticFiles(directory=str(VIDEO_DIR)), name="videos")
+app.mount("/frontend", StaticFiles(directory=str(FRONTEND_DIR)), name="frontend")
+
+
+@app.get("/")
+def index():
+    return FileResponse(FRONTEND_DIR / "index.html")
 
 
 @app.get("/health")

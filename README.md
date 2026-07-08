@@ -48,6 +48,12 @@ Start the backend:
 run_api.bat
 ```
 
+Open the test page:
+
+```text
+http://localhost:8000
+```
+
 The frontend should send a `multipart/form-data` request:
 
 ```text
