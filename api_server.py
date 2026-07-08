@@ -40,7 +40,11 @@ def health():
 
 
 @app.post("/generate-video")
-def generate_video(text: str = Form(...), images: list[UploadFile] = File(...)):
+def generate_video(
+    text: str = Form(...),
+    images: list[UploadFile] = File(...),
+    api_key: str = Form(""),
+):
     if not text.strip():
         raise HTTPException(status_code=400, detail="Text is required.")
     if not images:
@@ -58,7 +62,12 @@ def generate_video(text: str = Form(...), images: list[UploadFile] = File(...)):
                 shutil.copyfileobj(image.file, file)
             image_paths.append(image_path)
 
-        result = generate_videos(text=text, image_paths=image_paths, output_dir=VIDEO_DIR)
+        result = generate_videos(
+            text=text,
+            image_paths=image_paths,
+            api_key=api_key.strip() or None,
+            output_dir=VIDEO_DIR,
+        )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 

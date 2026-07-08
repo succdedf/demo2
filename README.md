@@ -65,6 +65,7 @@ Fields:
 ```text
 text: product copy
 images: one or more image files
+api_key: optional, for local testing only
 ```
 
 Example JavaScript:

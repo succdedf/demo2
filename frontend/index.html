@@ -203,6 +203,11 @@
           </div>
 
           <div class="field">
+            <label for="apiKey">API Key</label>
+            <input id="apiKey" name="api_key" type="password" autocomplete="off" placeholder="本地测试时可填写">
+          </div>
+
+          <div class="field">
             <label for="images">商品图片</label>
             <input id="images" name="images" type="file" accept="image/*" multiple required>
             <div id="previewGrid" class="preview-grid"></div>
@@ -224,6 +229,7 @@
   <script>
     const form = document.getElementById("videoForm");
     const textInput = document.getElementById("text");
+    const apiKeyInput = document.getElementById("apiKey");
     const imageInput = document.getElementById("images");
     const previewGrid = document.getElementById("previewGrid");
     const submitButton = document.getElementById("submitButton");
@@ -258,6 +264,9 @@
 
       const formData = new FormData();
       formData.append("text", textInput.value.trim());
+      if (apiKeyInput.value.trim()) {
+        formData.append("api_key", apiKeyInput.value.trim());
+      }
       for (const file of imageInput.files) {
         formData.append("images", file);
       }
