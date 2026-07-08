@@ -40,7 +40,7 @@ Use multiple images:
 seedance_video.bat "product copy goes here" "C:\Users\YourName\Desktop\1.jpg,C:\Users\YourName\Desktop\2.jpg"
 ```
 
-Multiple images are sent as independent reference images to one Seedance task to produce one final video.
+When multiple images are uploaded, the first image is sent as the first frame and the last image is sent as the last frame to produce one final video.
 
 ## Frontend API
 

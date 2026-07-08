@@ -74,41 +74,20 @@ def normalize_image_paths(image_paths):
 def create_task(api_key: str, model: str, text: str, image_paths: list[Path]) -> str:
     prompt = f"根据图片生成视频：{text.strip()}"
 
-    image_role_candidates = [os.getenv("SEEDANCE_IMAGE_ROLE", "reference_image"), "reference"]
-    image_role_candidates = list(dict.fromkeys(role for role in image_role_candidates if role))
-    role_attempts = [None] if len(image_paths) == 1 else image_role_candidates
-    last_error = None
-
-    for image_role in role_attempts:
-        content = build_content(prompt, image_paths, image_role)
-        payload = {
-            "model": model,
-            "content": content,
-            "resolution": RESOLUTION,
-            "duration": DURATION,
-        }
-        response = requests.post(
-            f"{API_BASE}/contents/generations/tasks",
-            headers=request_headers(api_key),
-            json=payload,
-            timeout=60,
-        )
-        if response.ok:
-            break
-
-        try:
-            error_detail = response.json()
-        except Exception:
-            error_detail = response.text
-        last_error = RuntimeError(f"Ark API error {response.status_code}: {error_detail}")
-        if not is_retryable_image_role_error(error_detail):
-            raise last_error
-    else:
-        raise RuntimeError(
-            "Ark rejected all multi-image roles. "
-            "Set SEEDANCE_IMAGE_ROLE to the official image role and try again. "
-            f"Last error: {last_error}"
-        )
+    content = build_content(prompt, image_paths)
+    payload = {
+        "model": model,
+        "content": content,
+        "resolution": RESOLUTION,
+        "duration": DURATION,
+    }
+    response = requests.post(
+        f"{API_BASE}/contents/generations/tasks",
+        headers=request_headers(api_key),
+        json=payload,
+        timeout=60,
+    )
+    check_response(response)
 
     data = response.json()
     task_id = data.get("id") or data.get("task_id")
@@ -117,19 +96,27 @@ def create_task(api_key: str, model: str, text: str, image_paths: list[Path]) ->
     return task_id
 
 
-def build_content(prompt: str, image_paths: list[Path], image_role: str | None):
+def build_content(prompt: str, image_paths: list[Path]):
     content = [{"type": "text", "text": prompt}]
-    for image_path in image_paths:
-        image_content = {"type": "image_url", "image_url": {"url": image_data_url(image_path)}}
-        if image_role:
-            image_content["role"] = image_role
-        content.append(image_content)
+    if len(image_paths) == 1:
+        content.append({"type": "image_url", "image_url": {"url": image_data_url(image_paths[0])}})
+        return content
+
+    content.append(
+        {
+            "type": "image_url",
+            "role": "first_frame",
+            "image_url": {"url": image_data_url(image_paths[0])},
+        }
+    )
+    content.append(
+        {
+            "type": "image_url",
+            "role": "last_frame",
+            "image_url": {"url": image_data_url(image_paths[-1])},
+        }
+    )
     return content
-
-
-def is_retryable_image_role_error(error_detail) -> bool:
-    text = json.dumps(error_detail, ensure_ascii=False).lower()
-    return "role" in text and "image" in text
 
 
 def find_video_url(data):
@@ -211,6 +198,7 @@ def generate_videos(text, image_paths, api_key=None, model=None, output_dir=OUTP
         "duration": DURATION,
         "model": model,
         "image_count": len(image_paths),
+        "used_image_count": min(len(image_paths), 2),
     }
 
 

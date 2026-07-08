@@ -342,7 +342,7 @@
         emptyState.style.display = "none";
         links.innerHTML = `<a href="${videoUrl}" target="_blank" rel="noreferrer">打开生成视频</a>`;
         links.style.display = "block";
-        setStatus(`生成完成：已用 ${result.image_count || selectedFiles.length} 张图片生成 1 个视频。`);
+        setStatus(`生成完成：已上传 ${result.image_count || selectedFiles.length} 张图片，实际使用 ${result.used_image_count || result.image_count || selectedFiles.length} 张图片生成 1 个视频。`);
       } catch (error) {
         setStatus(error.message || String(error), true);
       } finally {

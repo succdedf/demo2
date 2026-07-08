@@ -79,4 +79,5 @@ def generate_video(
         "resolution": result["resolution"],
         "duration": result["duration"],
         "image_count": result["image_count"],
+        "used_image_count": result["used_image_count"],
     }
