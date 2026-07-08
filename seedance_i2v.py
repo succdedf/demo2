@@ -1,6 +1,7 @@
 import argparse
 import base64
 import json
+import math
 import mimetypes
 import os
 import shutil
@@ -8,6 +9,7 @@ import time
 from pathlib import Path
 
 import requests
+from PIL import Image, ImageOps
 
 API_BASE = "https://ark.cn-beijing.volces.com/api/v3"
 MODEL = "doubao-seedance-2-0-mini-260615"
@@ -49,6 +51,33 @@ def image_data_url(image_path: Path) -> str:
     return f"data:{mime_type};base64,{encoded}"
 
 
+def build_reference_image(image_paths: list[Path], output_dir: Path) -> Path:
+    if len(image_paths) == 1:
+        return image_paths[0]
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output_path = output_dir / "reference-input.jpg"
+    cell_size = 768
+    columns = min(3, len(image_paths))
+    rows = math.ceil(len(image_paths) / columns)
+    canvas = Image.new("RGB", (columns * cell_size, rows * cell_size), "white")
+
+    for index, image_path in enumerate(image_paths):
+        image = Image.open(image_path).convert("RGB")
+        image.thumbnail((cell_size, cell_size), Image.Resampling.LANCZOS)
+        tile = Image.new("RGB", (cell_size, cell_size), "white")
+        left = (cell_size - image.width) // 2
+        top = (cell_size - image.height) // 2
+        tile.paste(image, (left, top))
+        tile = ImageOps.expand(tile, border=8, fill="#f0f2f5")
+        x = (index % columns) * cell_size
+        y = (index // columns) * cell_size
+        canvas.paste(tile.resize((cell_size, cell_size)), (x, y))
+
+    canvas.save(output_path, quality=94)
+    return output_path
+
+
 def resolve_images(raw: str):
     return normalize_image_paths(raw.split(","))
 
@@ -75,6 +104,7 @@ def create_task(api_key: str, model: str, text: str, image_paths: list[Path]) ->
     prompt = (
         "Generate one clear and stable product video based on the uploaded image or images. "
         f'Add this product introduction into the video: "{text.strip()}". '
+        "If the uploaded image is a collage, treat every product picture in the collage as a visual reference. "
         "Keep the product consistent with the image, make the product the main subject, "
         "and use natural commercial video motion. "
         f"The output must be {RESOLUTION} and {DURATION} seconds."
@@ -160,11 +190,15 @@ def generate_videos(text, image_paths, api_key=None, model=None, output_dir=OUTP
     output_dir = Path(output_dir).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
     image_paths = normalize_image_paths(image_paths)
+    reference_image_path = build_reference_image(image_paths, output_dir)
 
     for index, image_path in enumerate(image_paths, start=1):
         print(f"Using image {index}: {image_path}")
 
-    task_id = create_task(api_key, model, text, image_paths)
+    if len(image_paths) > 1:
+        print(f"Combined reference image: {reference_image_path}")
+
+    task_id = create_task(api_key, model, text, [reference_image_path])
     print(f"Task ID: {task_id}")
     video_url = wait_video_url(api_key, task_id)
 

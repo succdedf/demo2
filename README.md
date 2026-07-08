@@ -40,7 +40,7 @@ Use multiple images:
 seedance_video.bat "product copy goes here" "C:\Users\YourName\Desktop\1.jpg,C:\Users\YourName\Desktop\2.jpg"
 ```
 
-Multiple images are sent to one Seedance task and produce one final video.
+Multiple images are combined into one reference image, then sent to one Seedance task to produce one final video.
 
 ## Frontend API
 
