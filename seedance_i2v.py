@@ -72,14 +72,7 @@ def normalize_image_paths(image_paths):
 
 
 def create_task(api_key: str, model: str, text: str, image_paths: list[Path]) -> str:
-    prompt = (
-        "Generate one clear and stable product video based on the uploaded image or images. "
-        f'Add this product introduction into the video: "{text.strip()}". '
-        "If the uploaded image is a collage, treat every product picture in the collage as a visual reference. "
-        "Keep the product consistent with the image, make the product the main subject, "
-        "and use natural commercial video motion. "
-        f"The output must be {RESOLUTION} and {DURATION} seconds."
-    )
+    prompt = f"根据图片生成视频：{text.strip()}"
 
     image_role_candidates = [os.getenv("SEEDANCE_IMAGE_ROLE", "reference_image"), "reference"]
     image_role_candidates = list(dict.fromkeys(role for role in image_role_candidates if role))
