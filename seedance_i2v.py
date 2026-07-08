@@ -50,9 +50,13 @@ def image_data_url(image_path: Path) -> str:
 
 
 def resolve_images(raw: str):
+    return normalize_image_paths(raw.split(","))
+
+
+def normalize_image_paths(image_paths):
     result = []
-    for item in raw.split(","):
-        clean_item = item.strip().strip('"')
+    for item in image_paths:
+        clean_item = str(item).strip().strip('"')
         if not clean_item:
             continue
         image_path = Path(clean_item)
@@ -144,20 +148,21 @@ def download_video(video_url: str, output_path: Path):
                     file.write(chunk)
 
 
-def main():
-    args = parse_args()
-    if not args.api_key:
-        raise SystemExit("Please set ARK_API_KEY before running this script.")
+def generate_videos(text, image_paths, api_key=None, model=None, output_dir=OUTPUT_DIR):
+    api_key = api_key or os.getenv("ARK_API_KEY", "")
+    model = model or os.getenv("SEEDANCE_MODEL_ID", MODEL)
+    if not api_key:
+        raise ValueError("Please set ARK_API_KEY before generating videos.")
 
-    output_dir = Path(args.output_dir).resolve()
+    output_dir = Path(output_dir).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
     videos = []
 
-    for index, image_path in enumerate(resolve_images(args.images), start=1):
+    for index, image_path in enumerate(normalize_image_paths(image_paths), start=1):
         print(f"Submitting image {index}: {image_path}")
-        task_id = create_task(args.api_key, args.model, args.text, image_path)
+        task_id = create_task(api_key, model, text, image_path)
         print(f"Task ID: {task_id}")
-        video_url = wait_video_url(args.api_key, task_id)
+        video_url = wait_video_url(api_key, task_id)
 
         output_path = output_dir / f"seedance-{index}.mp4"
         download_video(video_url, output_path)
@@ -167,7 +172,25 @@ def main():
         print(f"Saved: {output_path}")
         print(f"Latest output: {latest_path}")
 
-    print(json.dumps({"videos": videos, "latest": str(output_dir / "final.mp4")}, ensure_ascii=False))
+    return {
+        "videos": videos,
+        "latest": str(output_dir / "final.mp4"),
+        "resolution": RESOLUTION,
+        "duration": DURATION,
+        "model": model,
+    }
+
+
+def main():
+    args = parse_args()
+    result = generate_videos(
+        text=args.text,
+        image_paths=resolve_images(args.images),
+        api_key=args.api_key,
+        model=args.model,
+        output_dir=args.output_dir,
+    )
+    print(json.dumps(result, ensure_ascii=False))
 
 
 if __name__ == "__main__":

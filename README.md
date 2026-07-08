@@ -26,18 +26,69 @@ set ARK_API_KEY=your_api_key_here
 
 Do not write the API key into the code.
 
-## Run
+## Command Line
 
 Use one image:
 
 ```bat
-seedance_video.bat "元气森林外星人青柠味电解质水，0糖0卡，600ml大瓶装，补水更健康。" "C:\Users\YourName\Desktop\1.jpg"
+seedance_video.bat "product copy goes here" "C:\Users\YourName\Desktop\1.jpg"
 ```
 
 Use multiple images:
 
 ```bat
-seedance_video.bat "简爱超级桶草莓樱花风味发酵乳，含13种乳酸菌，美味无需解释" "C:\Users\YourName\Desktop\1.jpg,C:\Users\YourName\Desktop\2.jpg"
+seedance_video.bat "product copy goes here" "C:\Users\YourName\Desktop\1.jpg,C:\Users\YourName\Desktop\2.jpg"
+```
+
+## Frontend API
+
+Start the backend:
+
+```bat
+run_api.bat
+```
+
+The frontend should send a `multipart/form-data` request:
+
+```text
+POST http://localhost:8000/generate-video
+```
+
+Fields:
+
+```text
+text: product copy
+images: one or more image files
+```
+
+Example JavaScript:
+
+```javascript
+const formData = new FormData();
+formData.append("text", textValue);
+for (const file of imageInput.files) {
+  formData.append("images", file);
+}
+
+const response = await fetch("http://localhost:8000/generate-video", {
+  method: "POST",
+  body: formData,
+});
+const result = await response.json();
+console.log(result.latest_url);
+```
+
+Response:
+
+```json
+{
+  "latest": "absolute path to final.mp4",
+  "latest_url": "/videos/final.mp4",
+  "videos": ["absolute path to seedance-1.mp4"],
+  "video_urls": ["/videos/seedance-1.mp4"],
+  "resolution": "480p",
+  "duration": 15
+}
 ```
 
 ## Output
@@ -53,5 +104,3 @@ The latest video is always copied to:
 ```text
 storage\seedance_outputs\final.mp4
 ```
-
-If multiple images are provided, each image creates one video, for example `seedance-1.mp4`, `seedance-2.mp4`.
