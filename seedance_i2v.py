@@ -1,7 +1,6 @@
 import argparse
 import base64
 import json
-import math
 import mimetypes
 import os
 import shutil
@@ -9,7 +8,6 @@ import time
 from pathlib import Path
 
 import requests
-from PIL import Image, ImageOps
 
 API_BASE = "https://ark.cn-beijing.volces.com/api/v3"
 MODEL = "doubao-seedance-2-0-mini-260615"
@@ -51,33 +49,6 @@ def image_data_url(image_path: Path) -> str:
     return f"data:{mime_type};base64,{encoded}"
 
 
-def build_reference_image(image_paths: list[Path], output_dir: Path) -> Path:
-    if len(image_paths) == 1:
-        return image_paths[0]
-
-    output_dir.mkdir(parents=True, exist_ok=True)
-    output_path = output_dir / "reference-input.jpg"
-    cell_size = 768
-    columns = min(3, len(image_paths))
-    rows = math.ceil(len(image_paths) / columns)
-    canvas = Image.new("RGB", (columns * cell_size, rows * cell_size), "white")
-
-    for index, image_path in enumerate(image_paths):
-        image = Image.open(image_path).convert("RGB")
-        image.thumbnail((cell_size, cell_size), Image.Resampling.LANCZOS)
-        tile = Image.new("RGB", (cell_size, cell_size), "white")
-        left = (cell_size - image.width) // 2
-        top = (cell_size - image.height) // 2
-        tile.paste(image, (left, top))
-        tile = ImageOps.expand(tile, border=8, fill="#f0f2f5")
-        x = (index % columns) * cell_size
-        y = (index // columns) * cell_size
-        canvas.paste(tile.resize((cell_size, cell_size)), (x, y))
-
-    canvas.save(output_path, quality=94)
-    return output_path
-
-
 def resolve_images(raw: str):
     return normalize_image_paths(raw.split(","))
 
@@ -109,28 +80,63 @@ def create_task(api_key: str, model: str, text: str, image_paths: list[Path]) ->
         "and use natural commercial video motion. "
         f"The output must be {RESOLUTION} and {DURATION} seconds."
     )
-    content = [{"type": "text", "text": prompt}]
-    for image_path in image_paths:
-        content.append({"type": "image_url", "image_url": {"url": image_data_url(image_path)}})
 
-    payload = {
-        "model": model,
-        "content": content,
-        "resolution": RESOLUTION,
-        "duration": DURATION,
-    }
-    response = requests.post(
-        f"{API_BASE}/contents/generations/tasks",
-        headers=request_headers(api_key),
-        json=payload,
-        timeout=60,
-    )
-    check_response(response)
+    image_role_candidates = [os.getenv("SEEDANCE_IMAGE_ROLE", "reference_image"), "reference"]
+    image_role_candidates = list(dict.fromkeys(role for role in image_role_candidates if role))
+    role_attempts = [None] if len(image_paths) == 1 else image_role_candidates
+    last_error = None
+
+    for image_role in role_attempts:
+        content = build_content(prompt, image_paths, image_role)
+        payload = {
+            "model": model,
+            "content": content,
+            "resolution": RESOLUTION,
+            "duration": DURATION,
+        }
+        response = requests.post(
+            f"{API_BASE}/contents/generations/tasks",
+            headers=request_headers(api_key),
+            json=payload,
+            timeout=60,
+        )
+        if response.ok:
+            break
+
+        try:
+            error_detail = response.json()
+        except Exception:
+            error_detail = response.text
+        last_error = RuntimeError(f"Ark API error {response.status_code}: {error_detail}")
+        if not is_retryable_image_role_error(error_detail):
+            raise last_error
+    else:
+        raise RuntimeError(
+            "Ark rejected all multi-image roles. "
+            "Set SEEDANCE_IMAGE_ROLE to the official image role and try again. "
+            f"Last error: {last_error}"
+        )
+
     data = response.json()
     task_id = data.get("id") or data.get("task_id")
     if not task_id:
         raise RuntimeError(f"Task was created without an id: {data}")
     return task_id
+
+
+def build_content(prompt: str, image_paths: list[Path], image_role: str | None):
+    content = [{"type": "text", "text": prompt}]
+    for image_path in image_paths:
+        image_content = {"type": "image_url", "image_url": {"url": image_data_url(image_path)}}
+        if image_role:
+            image_content["role"] = image_role
+        content.append(image_content)
+    return content
+
+
+def is_retryable_image_role_error(error_detail) -> bool:
+    text = json.dumps(error_detail, ensure_ascii=False).lower()
+    return "role" in text and "image" in text
 
 
 def find_video_url(data):
@@ -190,15 +196,11 @@ def generate_videos(text, image_paths, api_key=None, model=None, output_dir=OUTP
     output_dir = Path(output_dir).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
     image_paths = normalize_image_paths(image_paths)
-    reference_image_path = build_reference_image(image_paths, output_dir)
 
     for index, image_path in enumerate(image_paths, start=1):
         print(f"Using image {index}: {image_path}")
 
-    if len(image_paths) > 1:
-        print(f"Combined reference image: {reference_image_path}")
-
-    task_id = create_task(api_key, model, text, [reference_image_path])
+    task_id = create_task(api_key, model, text, image_paths)
     print(f"Task ID: {task_id}")
     video_url = wait_video_url(api_key, task_id)
 
