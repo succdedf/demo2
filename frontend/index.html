@@ -64,6 +64,7 @@
     }
 
     textarea,
+    input[type="password"],
     input[type="file"] {
       width: 100%;
       border: 1px solid var(--line);
@@ -82,6 +83,11 @@
 
     input[type="file"] {
       padding: 10px;
+    }
+
+    input[type="password"] {
+      height: 42px;
+      padding: 0 12px;
     }
 
     .field {
@@ -107,6 +113,37 @@
     button:disabled {
       cursor: not-allowed;
       opacity: 0.65;
+    }
+
+    .image-actions {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+      margin-top: 10px;
+    }
+
+    .file-count {
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.4;
+    }
+
+    .secondary-button,
+    .remove-button {
+      width: auto;
+      height: 34px;
+      padding: 0 12px;
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .secondary-button:hover,
+    .remove-button:hover {
+      background: #eef1f5;
     }
 
     .status {
@@ -136,6 +173,11 @@
       border: 1px solid var(--line);
       border-radius: 6px;
       background: #eef1f5;
+    }
+
+    .preview-item {
+      display: grid;
+      gap: 8px;
     }
 
     .result {
@@ -209,7 +251,11 @@
 
           <div class="field">
             <label for="images">商品图片</label>
-            <input id="images" name="images" type="file" accept="image/*" multiple required>
+            <input id="images" name="images" type="file" accept="image/*" multiple>
+            <div class="image-actions">
+              <div id="selectedCount" class="file-count">已选择 0 张图片</div>
+              <button id="clearImages" class="secondary-button" type="button">清空</button>
+            </div>
             <div id="previewGrid" class="preview-grid"></div>
           </div>
 
@@ -232,21 +278,23 @@
     const apiKeyInput = document.getElementById("apiKey");
     const imageInput = document.getElementById("images");
     const previewGrid = document.getElementById("previewGrid");
+    const selectedCount = document.getElementById("selectedCount");
+    const clearImagesButton = document.getElementById("clearImages");
     const submitButton = document.getElementById("submitButton");
     const statusBox = document.getElementById("status");
     const emptyState = document.getElementById("emptyState");
     const videoPlayer = document.getElementById("videoPlayer");
     const links = document.getElementById("links");
+    let selectedFiles = [];
 
     imageInput.addEventListener("change", () => {
-      previewGrid.innerHTML = "";
-      for (const file of imageInput.files) {
-        const img = document.createElement("img");
-        img.alt = file.name;
-        img.src = URL.createObjectURL(file);
-        img.onload = () => URL.revokeObjectURL(img.src);
-        previewGrid.appendChild(img);
-      }
+      addSelectedFiles(Array.from(imageInput.files));
+      imageInput.value = "";
+    });
+
+    clearImagesButton.addEventListener("click", () => {
+      selectedFiles = [];
+      renderSelectedFiles();
     });
 
     form.addEventListener("submit", async (event) => {
@@ -257,7 +305,7 @@
         return;
       }
 
-      if (!imageInput.files.length) {
+      if (!selectedFiles.length) {
         setStatus("请至少选择一张图片。", true);
         return;
       }
@@ -267,7 +315,7 @@
       if (apiKeyInput.value.trim()) {
         formData.append("api_key", apiKeyInput.value.trim());
       }
-      for (const file of imageInput.files) {
+      for (const file of selectedFiles) {
         formData.append("images", file);
       }
 
@@ -305,6 +353,51 @@
     function setStatus(message, isError = false) {
       statusBox.textContent = message;
       statusBox.classList.toggle("error", isError);
+    }
+
+    function addSelectedFiles(files) {
+      for (const file of files) {
+        if (!file.type.startsWith("image/")) {
+          continue;
+        }
+        const exists = selectedFiles.some((item) => fileKey(item) === fileKey(file));
+        if (!exists) {
+          selectedFiles.push(file);
+        }
+      }
+      renderSelectedFiles();
+    }
+
+    function renderSelectedFiles() {
+      previewGrid.innerHTML = "";
+      selectedCount.textContent = `已选择 ${selectedFiles.length} 张图片`;
+
+      selectedFiles.forEach((file, index) => {
+        const item = document.createElement("div");
+        item.className = "preview-item";
+
+        const img = document.createElement("img");
+        img.alt = file.name;
+        img.src = URL.createObjectURL(file);
+        img.onload = () => URL.revokeObjectURL(img.src);
+
+        const removeButton = document.createElement("button");
+        removeButton.type = "button";
+        removeButton.className = "remove-button";
+        removeButton.textContent = "删除";
+        removeButton.addEventListener("click", () => {
+          selectedFiles.splice(index, 1);
+          renderSelectedFiles();
+        });
+
+        item.appendChild(img);
+        item.appendChild(removeButton);
+        previewGrid.appendChild(item);
+      });
+    }
+
+    function fileKey(file) {
+      return `${file.name}:${file.size}:${file.lastModified}`;
     }
   </script>
 </body>
